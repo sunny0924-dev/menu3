@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>오늘 뭐 먹지? - 무한 집밥 주사위 룰렛</title>
+    <!-- Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <!-- FontAwesome for beautiful icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', 'Inter', sans-serif;
+            background-color: #fcf8f2;
+        }
+        /* Custom scrollbar for minimalist look */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.03);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0,0,0,0.1);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(0,0,0,0.2);
+        }
+        
+        /* Dice Roll Shaking Animation */
+        @keyframes rattle {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            20% { transform: translate(-8px, 5px) rotate(-8deg); }
+            40% { transform: translate(6px, -6px) rotate(12deg); }
+            60% { transform: translate(-5px, 3px) rotate(-5deg); }
+            80% { transform: translate(5px, -3px) rotate(8deg); }
+            100% { transform: translate(0, 0) rotate(0deg); }
+        }
+        .animate-rattle {
+            animation: rattle 0.6s ease-in-out infinite;
+        }
+
+        /* 3D-like Dice CSS */
+        .dice {
+            position: relative;
+            width: 54px;
+            height: 54px;
+            transform-style: preserve-3d;
+            transition: transform 0.5s ease;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between text-gray-800 antialiased selection:bg-orange-200">
+
+<div class="w-full max-w-md bg-white min-h-screen shadow-2xl flex flex-col justify-between relative overflow-x-hidden">
+    
+    <!-- HEADER -->
+    <header class="bg-gradient-to-r from-amber-500 to-orange-500 text-white px-5 py-4 sticky top-0 z-30 shadow-md">
+        <div class="flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <div class="w-9 h-9 bg-white text-orange-500 rounded-full flex items-center justify-center shadow-inner">
+                    <i class="fa-solid fa-dice text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold tracking-tight">오늘 뭐 먹지?</h1>
+                    <p class="text-[10px] text-orange-100 font-medium">실시간 무한 매칭 스마트 룰렛</p>
+                </div>
+            </div>
+            <!-- Statistics Badge -->
+            <div class="bg-orange-600/40 px-3 py-1 rounded-full text-xs font-semibold border border-orange-300/30 flex items-center gap-1">
+                <span class="w-2 h-2 rounded-full bg-green-400 animate-pulse"></span>
+                <span>DB <strong class="text-amber-200" id="total-menu-count">Calculating...</strong>개 탑재</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- INDEX / TAB NAVIGATION -->
+    <nav class="bg-white border-b border-orange-100 sticky top-[68px] z-20 flex shadow-sm">
+        <button onclick="switchTab('dice')" id="tab-dice" class="flex-1 py-3 text-center text-sm font-bold border-b-2 border-orange-500 text-orange-600 transition-all flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-dice-five"></i> 주사위 뽑기
+        </button>
+        <button onclick="switchTab('fridge')" id="tab-fridge" class="flex-1 py-3 text-center text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-800 transition-all flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-ice-cream"></i> 내 냉장고 관리
+        </button>
+        <button onclick="switchTab('browse')" id="tab-browse" class="flex-1 py-3 text-center text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-800 transition-all flex items-center justify-center gap-1.5">
+            <i class="fa-solid fa-book-open"></i> 집밥 대백과
+        </button>
+    </nav>
+
+    <!-- MAIN APP CONTENT -->
+    <main class="flex-1 px-4 py-5 overflow-y-auto space-y-6 pb-24">
+
+        <!-- 1. DICE TAB (MAIN ARCADES) -->
+        <div id="page-dice" class="space-y-6">
+            <!-- Active Filter status banner -->
+            <div class="bg-amber-50 rounded-2xl p-4 border border-amber-100/70 flex items-center justify-between text-xs text-amber-900">
+                <div class="flex items-center gap-2">
+                    <span class="text-lg">⚙️</span>
+                    <div>
+                        <p class="font-bold">현재 선택된 필터 정보</p>
+                        <p class="text-amber-700/90 text-[11px]" id="filter-status-desc">모든 카테고리 / 냉장고 필터 미적용</p>
+                    </div>
+                </div>
+                <button onclick="resetAllFilters()" class="bg-white hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-lg font-bold transition-all shrink-0">
+                    필터 전체 초기화
+                </button>
+            </div>
+
+            <!-- Interative Category Select Quick Pill (On the Dice Arena) -->
+            <div class="space-y-2">
+                <h4 class="text-xs font-bold text-gray-500 flex items-center gap-1.5">
+                    <span class="w-1 h-3 bg-orange-500 rounded-full"></span> 어떤 장르를 뽑을까요? (복수 선택)
+                </h4>
+                <div class="flex flex-wrap gap-1.5" id="dice-category-pills">
+                    <!-- Dynamic categories loaded here -->
+                </div>
+            </div>
+
+            <div class="flex flex-col items-center justify-center py-6">
+                <p class="text-xs text-gray-400 mb-3 font-semibold flex items-center gap-1">
+                    <i class="fa-solid fa-circle-info"></i> 주사위를 흔들어 행운의 요리를 만나보세요!
+                </p>
+                
+                <!-- Beautiful Wood & Felt Dice Tray Container -->
+                <div class="relative w-64 h-64 rounded-full bg-stone-800 border-[10px] border-amber-900 shadow-2xl flex items-center justify-center overflow-hidden" id="dice-tray">
+                    <!-- Felt Interior Tabletop Design -->
+                    <div class="absolute inset-2 rounded-full bg-emerald-800 border-4 border-emerald-950 flex items-center justify-center shadow-inner">
+                        <div class="absolute inset-0 opacity-10 bg-[radial-gradient(#000_20%,transparent_20%)] bg-[size:10px_10px]"></div>
+                        
+                        <!-- Decorative Golden Tray Crest -->
+                        <div class="w-48 h-48 rounded-full border border-emerald-600/30 flex items-center justify-center">
+                            <div class="w-32 h-32 rounded-full border border-emerald-600/20"></div>
+                        </div>
+                    </div>
+
+                    <!-- Rattling Dice Shaker/Container -->
+                    <div id="dice-container" class="relative z-10 flex space-x-6 items-center justify-center w-full h-full transition-transform duration-500">
+                        <!-- DICE 1 -->
+                        <div id="dice-1" class="dice bg-white text-slate-800 rounded-xl shadow-lg border-2 border-slate-100 flex flex-col justify-between p-2">
+                            <div class="flex justify-between">
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-800" id="d1-p1"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-800 opacity-0" id="d1-p2"></span>
+                            </div>
+                            <div class="flex justify-center">
+                                <span class="w-3 h-3 rounded-full bg-red-600" id="d1-p3"></span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-800 opacity-0" id="d1-p4"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-800" id="d1-p5"></span>
+                            </div>
+                        </div>
+
+                        <!-- DICE 2 -->
+                        <div id="dice-2" class="dice bg-white text-slate-800 rounded-xl shadow-lg border-2 border-slate-100 flex flex-col justify-between p-2">
+                            <div class="flex justify-between">
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-800" id="d2-p1"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-800" id="d2-p2"></span>
+                            </div>
+                            <div class="flex justify-center">
+                                <span class="w-3 h-3 rounded-full bg-red-600 opacity-0" id="d2-p3"></span>
+                            </div>
+                            <div class="flex justify-between">
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-800" id="d2-p4"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-slate-800" id="d2-p5"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Roll Controls -->
+                <div class="mt-8 flex flex-col items-center gap-2 w-full">
+                    <button onclick="rollDice()" id="btn-roll" class="w-full max-w-xs bg-gradient-to-r from-amber-500 to-orange-600 text-white font-bold text-lg py-4 px-6 rounded-2xl shadow-lg hover:from-amber-600 hover:to-orange-700 active:scale-95 transition-all flex items-center justify-center gap-2.5">
+                        <i class="fa-solid fa-dice-five text-xl animate-spin"></i> 주사위 굴리기!
+                    </button>
+                    <button onclick="instantDraw()" id="btn-instant" class="text-xs text-orange-600 font-semibold hover:underline flex items-center gap-1 py-1">
+                        <i class="fa-solid fa-bolt"></i> 바로 결과 확인 (1초)
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 2. REFRIGERATOR TAB -->
+        <div id="page-fridge" class="hidden space-y-6">
+            <div class="bg-orange-50/50 rounded-2xl p-4 border border-orange-100 text-xs text-orange-900 flex gap-2">
+                <span class="text-base">💡</span>
+                <p class="leading-relaxed">여기서 체크하는 냉장고 보유 재료와 기피 식재료들은 자동으로 동기화되어 <strong>'주사위 뽑기'</strong>를 진행할 때 적용됩니다!</p>
+            </div>
+
+            <!-- REFRIGERATOR INGREDIENTS -->
+            <div class="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm space-y-3">
+                <div class="flex items-center justify-between">
+                    <h4 class="text-sm font-bold text-gray-800 flex items-center gap-1.5">
+                        <span class="text-lg">🧊</span> 냉장고 파먹기 (재료 고르기)
+                    </h4>
+                    <button onclick="clearFridge()" class="text-xs text-gray-400 hover:text-gray-600 transition-colors">초기화</button>
+                </div>
+                <p class="text-xs text-gray-500">현재 내 주방에 보관중인 핵심 재료를 탭해 보세요.</p>
+                <div class="flex flex-wrap gap-2" id="fridge-container">
+                    <!-- Loaded dynamically -->
+                </div>
+            </div>
+
+            <!-- BLACKLIST (AVOIDANCE) -->
+            <div class="bg-red-50/50 rounded-2xl border border-red-100 p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h4 class="text-sm font-bold text-red-900 flex items-center gap-1.5">
+                        <span class="text-lg">🚫</span> 이건 빼고 요리하고 싶어요!
+                    </h4>
+                    <button onclick="clearBlacklist()" class="text-xs text-red-400 hover:text-red-600 transition-colors">초기화</button>
+                </div>
+                <p class="text-xs text-red-600/80">선택한 비선호/알레르기 재료가 함유된 레시피는 주사위 대상에서 완전히 누락됩니다.</p>
+                <div class="flex flex-wrap gap-2" id="blacklist-container">
+                    <!-- Loaded dynamically -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 3. BROWSE TAB (ALL RECIPE ENCYCLOPEDIA) -->
+        <div id="page-browse" class="hidden space-y-4">
+            
+            <!-- Search bar -->
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                <input oninput="searchMenus(this.value)" type="text" placeholder="검색하고 싶은 요리명이나 재료 입력..." class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-400 focus:bg-white transition-all">
+            </div>
+
+            <!-- Category filter pills inside browse -->
+            <div class="flex gap-1.5 overflow-x-auto pb-1" id="browse-cat-filters">
+                <!-- Loaded dynamically -->
+            </div>
+
+            <!-- Counter -->
+            <p class="text-[11px] text-gray-400 font-semibold" id="browse-counter">검색 결과: 0개 메뉴</p>
+
+            <!-- Cards layout -->
+            <div class="grid grid-cols-1 gap-2.5" id="browse-cards-container">
+                <!-- Cards loaded dynamically -->
+            </div>
+        </div>
+
+    </main>
+
+    <!-- RESULT OVERLAY MODAL -->
+    <div id="result-modal" class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 hidden transition-opacity duration-300 opacity-0">
+        <div class="bg-white w-full max-w-sm rounded-3xl overflow-hidden shadow-2xl border border-amber-100 transform scale-95 transition-transform duration-300">
+            <!-- Modal Header / Visual -->
+            <div class="bg-gradient-to-br from-amber-400 to-orange-500 p-6 text-white text-center relative overflow-hidden">
+                <!-- Decorative background elements -->
+                <div class="absolute -right-10 -bottom-10 opacity-10 text-[120px] pointer-events-none">🍜</div>
+                <div class="absolute -left-10 -top-10 opacity-10 text-[120px] pointer-events-none">🍱</div>
+                
+                <span class="bg-white/20 text-white border border-white/30 text-[10px] uppercase font-black px-2.5 py-1 rounded-full tracking-wider shadow-sm">
+                    오늘 주사위가 뽑아낸 최고의 요리! 🏆
+                </span>
+                
+                <div class="text-5xl mt-4 mb-2 filter drop-shadow-md" id="result-emoji">🍳</div>
+                <h2 class="text-2xl font-black tracking-tight filter drop-shadow-sm" id="result-name">요리명</h2>
+                <p class="text-xs text-orange-50/90 mt-1" id="result-tagline">최적의 상태에서 매칭된 별미</p>
+                
+                <div class="mt-4 inline-flex flex-wrap justify-center gap-1.5" id="result-tags">
+                    <!-- Dynamic tag pills -->
+                </div>
+            </div>
+
+            <!-- Modal Content & Actions -->
+            <div class="p-6 space-y-4">
+                <!-- Brief Intro -->
+                <div class="bg-orange-50/70 p-3.5 rounded-2xl border border-orange-100/50 text-xs text-gray-600 space-y-1">
+                    <div class="font-bold text-orange-800 flex items-center gap-1">
+                        <i class="fa-solid fa-quote-left text-[10px]"></i> 식사 추천 한마디
+                    </div>
+                    <p id="result-desc">든든한 한 끼를 채워줄 최고의 인기 요리 중 하나입니다. 지금 만들어 보시거나 가까운 곳에서 배달해 즐겨보세요!</p>
+                </div>
+
+                <!-- Action Button List -->
+                <div class="space-y-2">
+                    <button onclick="openNaverSearch()" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm py-3.5 px-4 rounded-xl shadow transition-all flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-magnifying-glass"></i> 네이버에서 황금레시피 찾기
+                    </button>
+                    <button onclick="openYoutubeSearch()" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold text-sm py-3.5 px-4 rounded-xl shadow transition-all flex items-center justify-center gap-2">
+                        <i class="fa-brands fa-youtube"></i> 유튜브 동영상 레시피 보기
+                    </button>
+                    
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="openDeliverySearch()" class="bg-cyan-500 hover:bg-cyan-600 text-white font-bold text-xs py-3 px-3 rounded-xl shadow transition-all flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-truck-ramp-box"></i> 배달앱으로 주문
+                        </button>
+                        <button onclick="generateStoryCard()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs py-3 px-3 rounded-xl shadow transition-all flex items-center justify-center gap-1">
+                            <i class="fa-brands fa-instagram"></i> 인스타 스토리 공유
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Footer close -->
+                <button onclick="closeModal()" class="w-full text-center text-xs text-gray-400 hover:text-gray-600 transition-colors py-1 mt-1">
+                    닫고 다른 거 뽑아볼래요
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- INSTAGRAM STORY GENERATOR PORTAL -->
+    <div id="story-modal" class="fixed inset-0 bg-black/80 z-[60] flex flex-col items-center justify-center p-4 hidden">
+        <div class="relative w-full max-w-[340px] bg-neutral-900 rounded-3xl p-3 border border-neutral-800 shadow-2xl flex flex-col gap-3">
+            <h3 class="text-white text-xs font-bold text-center flex items-center justify-center gap-1.5 py-1">
+                <i class="fa-brands fa-instagram text-pink-500 text-base"></i> 인스타 스토리 카드 (9:16 비율)
+            </h3>
+            
+            <!-- Canvas container (hidden, used to draw first) -->
+            <canvas id="story-canvas" width="1080" height="1920" class="hidden"></canvas>
+            
+            <!-- Beautiful Preview Image -->
+            <div class="w-full aspect-[9/16] bg-gradient-to-b from-amber-400 to-orange-500 rounded-2xl shadow-lg overflow-hidden flex flex-col justify-between p-6 text-white text-center relative border border-white/20">
+                <!-- Branding Header -->
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold tracking-widest text-white/80 bg-white/10 px-2 py-0.5 rounded-full uppercase">Today's Menu Dice</span>
+                    <span class="text-[10px] font-black text-amber-100">#오늘뭐해먹지</span>
+                </div>
+                
+                <!-- Center Graphic -->
+                <div class="my-auto space-y-4">
+                    <div class="text-6xl filter drop-shadow" id="story-card-emoji">🍔</div>
+                    <div class="space-y-1">
+                        <span class="text-[10px] font-bold tracking-wider text-orange-100 uppercase block">오늘 나의 선택은!</span>
+                        <h2 class="text-3xl font-black tracking-tight text-white filter drop-shadow" id="story-card-name">요리명</h2>
+                    </div>
+                    <p class="text-[11px] text-orange-50 max-w-[200px] mx-auto opacity-90 leading-relaxed font-light" id="story-card-desc">"오늘 나의 주방을 부탁해!"</p>
+                </div>
+
+                <!-- Footer Branding -->
+                <div class="pt-4 border-t border-white/10 flex items-center justify-center gap-1 text-[11px]">
+                    <i class="fa-solid fa-utensils"></i>
+                    <span>주사위 결과 확인: <strong>뭐해먹지?</strong> 앱에서</span>
+                </div>
+            </div>
+
+            <!-- Action Buttons for Export -->
+            <div class="grid grid-cols-2 gap-2 mt-1">
+                <button onclick="downloadStoryCard()" class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-3 rounded-xl transition-all flex items-center justify-center gap-1.5 shadow">
+                    <i class="fa-solid fa-download"></i> 카드 다운로드
+                </button>
+                <button onclick="closeStoryModal()" class="bg-neutral-800 hover:bg-neutral-700 text-gray-300 text-xs font-semibold py-3 rounded-xl transition-all">
+                    돌아가기
+                </button>
+            </div>
+            
+            <!-- Toast notification system -->
+            <p id="story-toast" class="text-[10px] text-center text-gray-400 mt-1">※ 다운로드 버튼을 눌러 모바일에 저장하세요!</p>
+        </div>
+    </div>
+
+    <!-- FOOTER INFO -->
+    <footer class="bg-orange-50/50 border-t border-orange-100 px-5 py-4 text-center text-[11px] text-gray-400">
+        <p class="font-medium">© 2026 뭐 해먹지? 무한 집밥 룰렛. All rights reserved.</p>
+        <p class="mt-0.5 text-[10px]">매일의 음식 고뇌를 한 번에 끝내는 집밥 해결 파트너</p>
+    </footer>
+
+</div>
+
+<script>
+// --- GLOBAL APP DATABASE (Expanding, No strict 365 capping) ---
+const baseMenuPool = {
+    "한그릇": [
+        { name: "김치볶음밥", emoji: "🍳", tags: ["초간단", "매콤한", "가성비"], ingredients: ["김치", "계란", "스팸"], desc: "고소한 참기름 냄새가 침샘을 자극하는 대표 간편식!" },
+        { name: "제육덮밥", emoji: "🍛", tags: ["든든한", "매콤한", "고기"], ingredients: ["돼지고기", "양파", "파"], desc: "매콤달콤한 소스에 볶아낸 고기 고명을 밥 위에 듬뿍!" },
+        { name: "오므라이스", emoji: "🍛", tags: ["초간단", "가성비", "계란"], ingredients: ["계란", "양파", "스팸"], desc: "부드러운 계란 이불을 덮은 새콤달콤 볶음밥" },
+        { name: "짜장면", emoji: "🍜", tags: ["면요리", "가성비", "중식"], ingredients: ["돼지고기", "양파", "파"], desc: "달콤 짭조름한 춘장의 풍미가 살아있는 최고의 요리 메뉴" },
+        { name: "해물짬뽕", emoji: "🍜", tags: ["얼큰한", "매콤한", "국물"], ingredients: ["오징어", "파", "양파"], desc: "불맛 가득 칼칼한 국물로 가슴속까지 개운해지는 중화풍 요리" },
+        { name: "카레라이스", emoji: "🍛", tags: ["초간단", "든든한", "카레"], ingredients: ["소고기", "양파", "감자"], desc: "두고두고 먹을 수 있어 더 든든한 황금빛 완벽 한 끼" },
+        { name: "비빔밥", emoji: "🍚", tags: ["건강식", "초간단", "가성비"], ingredients: ["계란", "당근", "시금치"], desc: "각종 나물과 고추장을 골고루 비벼 한입 가득 건강을 느끼는 식사" },
+        { name: "잔치국수", emoji: "🍜", tags: ["초간단", "따끈한", "면요리"], ingredients: ["소면", "계란", "파"], desc: "따끈한 멸치 육수에 소면을 맑게 말아 훌훌 마시는 정겨운 국수" },
+        { name: "바지락칼국수", emoji: "🍜", tags: ["시원한", "해장용", "면요리"], ingredients: ["바지락", "파", "밀가루"], desc: "바지락의 깔끔하고 시원함이 살아있는 면 요리" },
+        { name: "국물떡볶이", emoji: "🌶️", tags: ["매콤한", "가성비", "분식"], ingredients: ["떡", "어묵", "파"], desc: "숟가락으로 국물과 함께 자작하게 떠먹는 매콤달콤한 추억의 맛" },
+        { name: "스팸마요덮밥", emoji: "🍳", tags: ["초간단", "단짠", "가성비"], ingredients: ["스팸", "계란", "김"], desc: "단짠 마요 소스에 짭조름한 스팸의 끝장 궁합" },
+        { name: "참치마요비빔밥", emoji: "🍚", tags: ["초간단", "고소함", "캔참치"], ingredients: ["참치", "마요네즈", "김"], desc: "언제 먹어도 고소함과 짭조름함의 조화가 무너지지 않는 맛" }
+    ],
+    "반찬": [
+        { name: "돼지제육볶음", emoji: "🥩", tags: ["고기반찬", "매콤한", "메인요리"], ingredients: ["돼지고기", "양파", "파"], desc: "한국인의 부동의 넘버원 최애 밥도둑 고기반찬!" },
+        { name: "소불고기", emoji: "🍖", tags: ["달콤한", "든든한", "소고기"], ingredients: ["소고기", "양파", "파"], desc: "달콤 짭조름하게 재워 온 가족이 극찬하는 잔치 반찬" },
+        { name: "매운닭볶음탕", emoji: "🐔", tags: ["칼칼한", "매콤한", "닭고기"], ingredients: ["닭고기", "감자", "양파"], desc: "칼칼하고 묵직한 국물에 감자를 으깨어 비벼 먹는 최고의 닭 요리" },
+        { name: "계란말이", emoji: "🍳", tags: ["초간단", "가성비", "부드러운"], ingredients: ["계란", "파", "당근"], desc: "케첩 콕 찍어 한입, 식탁 위에 노란 꽃을 피우는 필수 밑반찬" },
+        { name: "고등어구이", emoji: "🐟", tags: ["생선구이", "가성비", "고소함"], ingredients: ["고등어", "파"], desc: "노릇노릇 고소한 기름기가 일품인 바다 향의 정수" },
+        { name: "오징어볶음", emoji: "🦑", tags: ["매콤한", "쫄깃한", "메인요리"], ingredients: ["오징어", "양파", "파"], desc: "매콤하고 쫄깃하여 밥반찬으로도, 술안주로도 일품" },
+        { name: "두부김치", emoji: "🍶", tags: ["막걸리안주", "매콤고소", "두부"], ingredients: ["두부", "김치", "돼지고기"], desc: "부드럽고 고소한 두부와 새콤하게 볶아진 김치" },
+        { name: "삼겹살구이", emoji: "🥓", tags: ["기름진", "바베큐", "든든한"], ingredients: ["돼지고기", "마늘", "파"], desc: "주말 저녁 소주 한 잔을 부르는 완벽한 행복" }
+    ],
+    "국": [
+        { name: "돼지김치찌개", emoji: "🍲", tags: ["얼큰한", "찌개", "김치"], ingredients: ["김치", "돼지고기", "두부"], desc: "잘 익은 신김치와 기름진 돼지고기로 푹 우려낸 한국인의 소울푸드" },
+        { name: "차돌된장찌개", emoji: "🍲", tags: ["구수한", "찌개", "든든한"], ingredients: ["소고기", "두부", "호박"], desc: "차돌박이의 구수한 기름이 된장에 조화롭게 스며든 밥도둑 찌개" },
+        { name: "바지락순두부찌개", emoji: "🍲", tags: ["해장용", "보들보들", "매콤한"], ingredients: ["순두부", "바지락", "계란"], desc: "보들보들한 순두부에 얼큰한 고추기름으로 속을 풀어주는 찌개" },
+        { name: "햄가득부대찌개", emoji: "🍲", tags: ["부대찌개", "스팸", "라면사리"], ingredients: ["스팸", "김치", "라면"], desc: "햄과 소시지의 진한 국물에 라면 사리까지 완벽한 국물 요리" },
+        { name: "소고기미역국", emoji: "🥣", tags: ["생일국", "맑은국", "소고기"], ingredients: ["소고기", "미역", "파"], desc: "정성이 깃든 소고기 육수에 미역이 부드럽게 꿀꺽 넘어가는 따뜻함" },
+        { name: "맑은콩나물국", emoji: "🥣", tags: ["초간단", "가성비", "해장용"], ingredients: ["콩나물", "파", "마늘"], desc: "칼칼하면서도 아주 맑아 아침 숙취 해소용 최고의 국물" }
+    ],
+    "다이어트": [
+        { name: "닭가슴살샐러드", emoji: "🥗", tags: ["초간단", "신선한", "저칼로리"], ingredients: ["닭고기", "방울토마토", "양배추"], desc: "신선한 채소와 저지방 단백질의 깔끔하고 개운한 하루 루틴" },
+        { name: "토마토달걀볶음", emoji: "🍳", tags: ["초간단", "단백질", "토달볶"], ingredients: ["계란", "토마토"], desc: "초간단 중화식 건강식! 촉촉하고 고소한 조화" },
+        { name: "두부면파스타", emoji: "🍝", tags: ["저탄수화물", "다이어트면", "파스타"], ingredients: ["두부면", "토마토", "마늘"], desc: "탄수화물 걱정 없이 가볍게 즐기는 고단백 파스타" },
+        { name: "월남쌈", emoji: "🌯", tags: ["채소듬뿍", "포만감", "셀프요리"], ingredients: ["라이스페이퍼", "파프리카", "오이"], desc: "형형색색 채소와 닭가슴살을 소스에 찍어 먹는 풍요로운 웰빙식" },
+        { name: "오트밀계란죽", emoji: "🥣", tags: ["초간단", "간편아침", "건강식"], ingredients: ["오트밀", "계란", "참기름"], desc: "부담 없는 바쁜 아침, 든든하고 소화가 최고로 잘 되는 건강 죽" }
+    ],
+    "아이들 간식": [
+        { name: "바삭 떡꼬치", emoji: "🍡", tags: ["달콤매콤", "추억의맛", "초간단"], ingredients: ["떡", "고추장", "올리고당"], desc: "밀떡을 노릇하게 구워 달달한 양념소스를 바른 국민 간식" },
+        { name: "치즈 미니피자", emoji: "🍕", tags: ["치즈듬뿍", "인기만점", "식빵"], ingredients: ["식빵", "모짜렐라치즈", "케첩"], desc: "식빵 위에 소스와 피망, 옥수수를 얹어 에어프라이어에 돌린 간편 피자" },
+        { name: "고구마 맛탕", emoji: "🍠", tags: ["달콤촉촉", "꿀맛", "영양간식"], ingredients: ["고구마", "설탕", "올리고당"], desc: "바삭하게 튀겨낸 달콤한 설탕 코팅 고구마" },
+        { name: "소떡소떡", emoji: "🍢", tags: ["꼬치요리", "휴게소맛", "아이입맛"], ingredients: ["떡", "소시지", "케첩"], desc: "소시지와 떡을 번갈아 끼워 구워낸 최고의 단짝 맛" },
+        { name: "달콤 츄러스", emoji: "🥨", tags: ["시나몬", "식빵활용", "초간단"], ingredients: ["식빵", "시나몬가루", "설탕"], desc: "식빵 테두리로 시나몬 향이 솔솔 나는 간편 홈메이드 츄러스" },
+        { name: "계란 토스트", emoji: "🥪", tags: ["길거리맛", "든든한", "가성비"], ingredients: ["식빵", "계란", "양배추"], desc: "버터 향 가득한 식빵에 채소 계란 지단을 넣고 설탕 듬뿍 뿌린 맛" },
+        { name: "알감자 버터구이", emoji: "🥔", tags: ["단짠단짠", "버터풍미", "가성비"], ingredients: ["감자", "버터", "설탕"], desc: "포슬포슬한 알감자를 버터에 굴려 겉바속촉하게 구운 명물 간식" }
+    ],
+    "도시락 메뉴": [
+        { name: "삼색 유부초밥", emoji: "🍣", tags: ["소풍도시락", "초간단", "새콤달콤"], ingredients: ["밥", "유부", "소고기"], desc: "새콤달콤 밥에 볶은 소고기나 계란을 올려 화려하게 채운 초밥" },
+        { name: "하와이안 스팸무스비", emoji: "🍙", tags: ["단짠", "네모김밥", "스팸"], ingredients: ["스팸", "계란", "김"], desc: "두툼한 스팸과 부드러운 달걀지단을 넣어 만든 사각 무스비" },
+        { name: "참치마요 주먹밥", emoji: "🍙", tags: ["초간단", "단짝", "소풍"], ingredients: ["참치", "마요네즈", "김"], desc: "남녀노소 호불호 없는 최고의 간편 삼각 주먹밥" },
+        { name: "베이컨 팽이버섯말이", emoji: "🥓", tags: ["고소짭짤", "인기반찬", "식감"], ingredients: ["베이컨", "팽이버섯"], desc: "쫄깃한 팽이버섯에 짭짤한 베이컨을 말아 노릇하게 구운 요리" },
+        { name: "소시지 야채볶음", emoji: "🌭", tags: ["문어쏘야", "케첩소스", "도시락필수"], ingredients: ["소시지", "양파", "파프리카"], desc: "칼집 낸 비엔나소시지를 아삭한 채소와 새콤하게 볶아낸 반찬" },
+        { name: "계란말이 김밥", emoji: "🍥", tags: ["이색김밥", "한입쏙", "부드러운"], ingredients: ["김", "계란", "밥"], desc: "꼬마김밥에 부드럽고 얇은 계란 옷을 한 겹 더 입힌 명품 김밥" },
+        { name: "치킨 텐더 샌드위치", emoji: "🥪", tags: ["브런치", "든든함", "아삭아삭"], ingredients: ["식빵", "닭고기", "양배추"], desc: "바삭하게 구운 텐더와 아삭한 채소를 꽉꽉 채워 넣은 도시락 왕자" }
+    ]
+};
+
+const menuDatabase = [];
+const modifiers = [
+    { prefix: "특제", suffix: "조림", plusTags: ["깊은맛"] },
+    { prefix: "매콤", suffix: "볶음", plusTags: ["매콤달콤"] },
+    { prefix: "간장", suffix: "구이", plusTags: ["단짠단짠"] },
+    { prefix: "맑은", suffix: "나물무침", plusTags: ["초간단", "가성비"] },
+    { prefix: "얼큰", suffix: "전골", plusTags: ["얼큰한", "국물요리"] },
+    { prefix: "수제", suffix: "덮밥", plusTags: ["든든한", "일품"] },
+    { prefix: "건강", suffix: "찜", plusTags: ["웰빙", "영양가득"] },
+    { prefix: "에어프라이어", suffix: "튀김", plusTags: ["겉바속촉", "초간단"] }
+];
+
+const synthIngredients = [
+    "돼지고기", "소고기", "닭고기", "오징어", "김치", "계란", "두부", "감자", "양파", "버섯", "스팸", "콩나물", "식빵", "소시지"
+];
+
+const fridgeIngredients = [
+    { name: "김치", emoji: "🥬" },
+    { name: "계란", emoji: "🥚" },
+    { name: "스팸", emoji: "🥫" },
+    { name: "돼지고기", emoji: "🐷" },
+    { name: "소고기", emoji: "🐮" },
+    { name: "닭고기", emoji: "🐔" },
+    { name: "오징어", emoji: "🦑" },
+    { name: "두부", emoji: "⬜" },
+    { name: "감자", emoji: "🥔" },
+    { name: "양파", emoji: "🧅" },
+    { name: "파", emoji: "🌱" },
+    { name: "참치", emoji: "🐟" },
+    { name: "라면", emoji: "🍜" },
+    { name: "콩나물", emoji: "🌿" },
+    { name: "버섯", emoji: "🍄" },
+    { name: "식빵", emoji: "🍞" },
+    { name: "소시지", emoji: "🌭" },
+    { name: "떡", emoji: "🍡" }
+];
+
+const blacklistIngredients = [
+    { name: "오이", emoji: "🥒" },
+    { name: "가지", emoji: "🍆" },
+    { name: "굴", emoji: "🦪" },
+    { name: "땅콩", emoji: "🥜" },
+    { name: "마늘", emoji: "🧄" },
+    { name: "고추", emoji: "🌶️" },
+    { name: "해산물", emoji: "🦀" }
+];
+
+// Combine base items and generate boundless delicious combinations logically
+function initializeDatabase() {
+    let id = 1;
+    const categories = Object.keys(baseMenuPool);
+    
+    // 1. Add static carefully crafted menus
+    categories.forEach(cat => {
+        baseMenuPool[cat].forEach(item => {
+            menuDatabase.push({
+                id: id++,
+                name: item.name,
+                category: cat,
+                emoji: item.emoji,
+                tags: item.tags,
+                ingredients: item.ingredients,
+                desc: item.desc
+            });
+        });
+    });
+
+    // 2. Programmatically expand logically so it's massive, expansive, and varied
+    let synthIndex = 0;
+    const targetExpansionSize = 550; // Vastly exceeds 365, open-ended
+    
+    while (menuDatabase.length < targetExpansionSize) {
+        const cat = categories[synthIndex % categories.length];
+        const modifier = modifiers[synthIndex % modifiers.length];
+        const ing = synthIngredients[synthIndex % synthIngredients.length];
+        
+        let name = `${modifier.prefix} ${ing}${modifier.suffix}`;
+        
+        // Prevent duplicate names
+        if (menuDatabase.some(m => m.name === name)) {
+            name = `${modifier.prefix} ${ing}${modifier.suffix} (${synthIndex})`;
+        }
+
+        let tags = [...modifier.plusTags];
+        let emoji = "🍲";
+        
+        if (cat === "다이어트") {
+            tags.push("다이어트식");
+            emoji = "🥗";
+        } else if (cat === "한그릇") {
+            tags.push("한끼해결");
+            emoji = "🍛";
+        } else if (cat === "반찬") {
+            tags.push("밑반찬");
+            emoji = "🥩";
+        } else if (cat === "아이들 간식") {
+            tags.push("간식타임");
+            emoji = "🧁";
+        } else if (cat === "도시락 메뉴") {
+            tags.push("소풍도시락");
+            emoji = "🍱";
+        }
+
+        let desc = `${ing}을 주재료로 가미하여 맛깔스럽고 영양 넘치게 조리한 최고의 ${modifier.prefix}식 ${cat} 요리입니다.`;
+
+        menuDatabase.push({
+            id: id++,
+            name: name,
+            category: cat,
+            emoji: emoji,
+            tags: tags,
+            ingredients: [ing],
+            desc: desc
+        });
+
+        synthIndex++;
+    }
+}
+
+// Global UI State variables
+let selectedCategories = ["한그릇", "도시락 메뉴", "아이들 간식"]; // Default pre-checks
+let myFridge = [];
+let myBlacklist = [];
+let filteredMenuPool = [];
+let selectedMenu = null;
+let spinning = false;
+
+// Audio context safely init
+let audioCtx = null;
+
+function initAudio() {
+    if (!audioCtx) {
+        try {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        } catch (e) {
+            console.warn("Web Audio API not supported.");
+        }
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+    }
+}
+
+// Play shaking rattle sound
+function playRattleSound(freq = 250, duration = 0.04) {
+    if (!audioCtx) return;
+    try {
+        let osc = audioCtx.createOscillator();
+        let gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq + (Math.random() * 80), audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.005, audioCtx.currentTime + duration);
+        
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    } catch (e) {
+        // Fail silently
+    }
+}
+
+// Play success victory chime
+function playChimeSound() {
+    if (!audioCtx) return;
+    try {
+        let now = audioCtx.currentTime;
+        let playNote = (freq, delay, dur) => {
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.frequency.setValueAtTime(freq, now + delay);
+            gain.gain.setValueAtTime(0.08, now + delay);
+            gain.gain.exponentialRampToValueAtTime(0.005, now + delay + dur);
+            osc.start(now + delay);
+            osc.stop(now + delay + dur);
+        };
+        playNote(523.25, 0, 0.15); // C5
+        playNote(659.25, 0.1, 0.15); // E5
+        playNote(783.99, 0.2, 0.15); // G5
+        playNote(1046.50, 0.3, 0.4); // C6
+    } catch (e) {
+        // Fail silently
+    }
+}
+
+// --- SPA SWITCH TAB ENGINE ---
+function switchTab(tabId) {
+    initAudio();
+    playRattleSound(500, 0.03);
+
+    // Update active tab styles
+    const tabs = ["dice", "fridge", "browse"];
+    tabs.forEach(t => {
+        const btn = document.getElementById(`tab-${t}`);
+        const page = document.getElementById(`page-${t}`);
+        if (t === tabId) {
+            btn.className = "flex-1 py-3 text-center text-sm font-bold border-b-2 border-orange-500 text-orange-600 transition-all flex items-center justify-center gap-1.5";
+            page.classList.remove("hidden");
+        } else {
+            btn.className = "flex-1 py-3 text-center text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-800 transition-all flex items-center justify-center gap-1.5";
+            page.classList.add("hidden");
+        }
+    });
+
+    if (tabId === 'browse') {
+        renderBrowseList();
+    }
+}
+
+// --- DB FILTER RE-EVALUATION ---
+function updateMenuPool() {
+    let result = menuDatabase;
+
+    if (selectedCategories.length > 0) {
+        result = result.filter(item => selectedCategories.includes(item.category));
+    }
+
+    if (myFridge.length > 0) {
+        result = result.filter(item => 
+            item.ingredients.some(ing => myFridge.includes(ing))
+        );
+    }
+
+    if (myBlacklist.length > 0) {
+        result = result.filter(item => 
+            !item.ingredients.some(ing => myBlacklist.includes(ing))
+        );
+    }
+
+    filteredMenuPool = result;
+    document.getElementById("total-menu-count").innerText = menuDatabase.length;
+
+    // Update mini status banner on Dice tab
+    const banner = document.getElementById("filter-status-desc");
+    let categoryText = selectedCategories.length === Object.keys(baseMenuPool).length ? "전체 카테고리" : `${selectedCategories.length}개 카테고리`;
+    let fridgeText = myFridge.length > 0 ? `냉장고 재료 ${myFridge.length}개 조합` : "냉장고 전체";
+    let blacklistText = myBlacklist.length > 0 ? `, 제외 ${myBlacklist.length}개` : "";
+    banner.innerText = `현재 조건: ${categoryText} / ${fridgeText}${blacklistText} (${filteredMenuPool.length}개 매칭됨)`;
+
+    renderDiceCategoryPills();
+}
+
+// --- RENDERING CONTROLS ---
+function renderDiceCategoryPills() {
+    const container = document.getElementById("dice-category-pills");
+    container.innerHTML = "";
+    
+    Object.keys(baseMenuPool).forEach(cat => {
+        const isSelected = selectedCategories.includes(cat);
+        const btn = document.createElement("button");
+        btn.innerHTML = `${cat} ${isSelected ? '✓' : ''}`;
+        btn.className = `px-3 py-1.5 text-xs rounded-full border transition-all ${
+            isSelected 
+                ? 'bg-orange-500 text-white border-orange-600 font-bold' 
+                : 'bg-white text-gray-600 border-gray-200 hover:bg-orange-50/50'
+        }`;
+        btn.onclick = () => {
+            initAudio();
+            playRattleSound(400, 0.03);
+            if (isSelected) {
+                if (selectedCategories.length > 1) {
+                    selectedCategories = selectedCategories.filter(c => c !== cat);
+                }
+            } else {
+                selectedCategories.push(cat);
+            }
+            updateMenuPool();
+        };
+        container.appendChild(btn);
+    });
+}
+
+function renderFridgeControls() {
+    const fridgeDiv = document.getElementById("fridge-container");
+    fridgeDiv.innerHTML = "";
+    fridgeIngredients.forEach(ing => {
+        const isSelected = myFridge.includes(ing.name);
+        const btn = document.createElement("button");
+        btn.innerHTML = `<span class="text-base mr-1.5">${ing.emoji}</span><span>${ing.name}</span> ${isSelected ? '<span class="ml-1 text-[10px] font-black">✓</span>' : ''}`;
+        btn.className = `px-3 py-2 text-xs rounded-xl border flex items-center transition-all ${
+            isSelected 
+                ? 'bg-orange-500 text-white border-orange-600 font-bold shadow-sm scale-95' 
+                : 'bg-white text-gray-700 border-gray-200 hover:bg-orange-50/40 hover:border-orange-200'
+        }`;
+        btn.onclick = () => {
+            initAudio();
+            playRattleSound(350, 0.03);
+            if (isSelected) myFridge = myFridge.filter(f => f !== ing.name);
+            else myFridge.push(ing.name);
+            renderFridgeControls();
+            updateMenuPool();
+        };
+        fridgeDiv.appendChild(btn);
+    });
+
+    const blacklistDiv = document.getElementById("blacklist-container");
+    blacklistDiv.innerHTML = "";
+    blacklistIngredients.forEach(ing => {
+        const isSelected = myBlacklist.includes(ing.name);
+        const btn = document.createElement("button");
+        btn.innerHTML = `<span class="text-base mr-1.5">${ing.emoji}</span><span>${ing.name}</span> ${isSelected ? '<span class="ml-1 text-[10px] font-black">✖</span>' : ''}`;
+        btn.className = `px-3 py-2 text-xs rounded-xl border flex items-center transition-all ${
+            isSelected 
+                ? 'bg-red-500 text-white border-red-600 font-bold shadow-sm scale-95' 
+                : 'bg-white text-gray-700 border-gray-200 hover:bg-red-50/40 hover:border-red-200'
+        }`;
+        btn.onclick = () => {
+            initAudio();
+            playRattleSound(280, 0.03);
+            if (isSelected) myBlacklist = myBlacklist.filter(b => b !== ing.name);
+            else myBlacklist.push(ing.name);
+            renderFridgeControls();
+            updateMenuPool();
+        };
+        blacklistDiv.appendChild(btn);
+    });
+}
+
+// Clean filters entirely
+function resetAllFilters() {
+    selectedCategories = Object.keys(baseMenuPool);
+    myFridge = [];
+    myBlacklist = [];
+    renderFridgeControls();
+    updateMenuPool();
+    showCustomAlert("모든 보관재료 및 기피 필터가 완벽하게 초기화되었습니다.");
+}
+
+function selectAllCategories() {
+    selectedCategories = Object.keys(baseMenuPool);
+    updateMenuPool();
+}
+
+function clearFridge() {
+    myFridge = [];
+    renderFridgeControls();
+    updateMenuPool();
+}
+
+function clearBlacklist() {
+    myBlacklist = [];
+    renderFridgeControls();
+    updateMenuPool();
+}
+
+// --- DICE RATTLE & DICE SHAKING PHYSICS ---
+const diceDotsMap = {
+    1: [false, false, true, false, false],
+    2: [true, false, false, false, true],
+    3: [true, false, true, false, true],
+    4: [true, true, false, true, true],
+    5: [true, true, true, true, true],
+    6: [true, true, true, true, true]
+};
+
+function updateDicePips(diceId, number) {
+    const p1 = document.getElementById(`${diceId}-p1`);
+    const p2 = document.getElementById(`${diceId}-p2`);
+    const p3 = document.getElementById(`${diceId}-p3`);
+    const p4 = document.getElementById(`${diceId}-p4`);
+    const p5 = document.getElementById(`${diceId}-p5`);
+
+    // Reset visibility
+    [p1, p2, p3, p4, p5].forEach(el => el.classList.add('opacity-0'));
+
+    if (number === 1) {
+        p3.classList.remove('opacity-0');
+    } else if (number === 2) {
+        p1.classList.remove('opacity-0');
+        p5.classList.remove('opacity-0');
+    } else if (number === 3) {
+        p1.classList.remove('opacity-0');
+        p3.classList.remove('opacity-0');
+        p5.classList.remove('opacity-0');
+    } else if (number === 4) {
+        p1.classList.remove('opacity-0');
+        p2.classList.remove('opacity-0');
+        p4.classList.remove('opacity-0');
+        p5.classList.remove('opacity-0');
+    } else if (number === 5) {
+        p1.classList.remove('opacity-0');
+        p2.classList.remove('opacity-0');
+        p3.classList.remove('opacity-0');
+        p4.classList.remove('opacity-0');
+        p5.classList.remove('opacity-0');
+    } else if (number === 6) {
+        p1.classList.remove('opacity-0');
+        p2.classList.remove('opacity-0');
+        p4.classList.remove('opacity-0');
+        p5.classList.remove('opacity-0');
+        p3.classList.remove('opacity-0');
+    }
+}
+
+function rollDice() {
+    if (spinning) return;
+    initAudio();
+    
+    if (filteredMenuPool.length === 0) {
+        showCustomAlert("설정한 필터 조건에 매칭되는 요리가 주방에 없습니다. '내 냉장고 관리'에서 필터를 리셋하거나 카테고리를 추가해 보세요!");
+        return;
+    }
+
+    spinning = true;
+    document.getElementById("btn-roll").disabled = true;
+    document.getElementById("btn-roll").classList.add("opacity-50");
+
+    const diceContainer = document.getElementById("dice-container");
+    const d1 = document.getElementById("dice-1");
+    const d2 = document.getElementById("dice-2");
+
+    // Start Rattling CSS Shaking
+    diceContainer.classList.add("animate-rattle");
+
+    let count = 0;
+    const rollInterval = setInterval(() => {
+        const rand1 = Math.floor(Math.random() * 6) + 1;
+        const rand2 = Math.floor(Math.random() * 6) + 1;
+        updateDicePips("d1", rand1);
+        updateDicePips("d2", rand2);
+        
+        // Random rotational transforms to mimic tumbling
+        d1.style.transform = `rotate(${Math.random() * 360}deg) scale(${0.9 + Math.random() * 0.2})`;
+        d2.style.transform = `rotate(${Math.random() * 360}deg) scale(${0.9 + Math.random() * 0.2})`;
+
+        playRattleSound(180 + (count * 15), 0.03);
+        count++;
+
+        if (count > 20) {
+            clearInterval(rollInterval);
+            stopAndReveal();
+        }
+    }, 100);
+
+    function stopAndReveal() {
+        diceContainer.classList.remove("animate-rattle");
+        
+        // Final Face Values
+        const final1 = Math.floor(Math.random() * 6) + 1;
+        const final2 = Math.floor(Math.random() * 6) + 1;
+        updateDicePips("d1", final1);
+        updateDicePips("d2", final2);
+
+        // Stabilize Dice Placement
+        d1.style.transform = "rotate(0deg) scale(1.15)";
+        d2.style.transform = "rotate(15deg) scale(1.15)";
+
+        // Select item
+        const selectedItem = selectRandomMenu();
+        selectedMenu = selectedItem;
+
+        setTimeout(() => {
+            playChimeSound();
+            showResultModal(selectedItem);
+            
+            // Return to Normal size
+            d1.style.transform = "rotate(0deg) scale(1)";
+            d2.style.transform = "rotate(0deg) scale(1)";
+
+            spinning = false;
+            document.getElementById("btn-roll").disabled = false;
+            document.getElementById("btn-roll").classList.remove("opacity-50");
+        }, 600);
+    }
+}
+
+function instantDraw() {
+    if (spinning) return;
+    initAudio();
+    if (filteredMenuPool.length === 0) {
+        showCustomAlert("선택 가능한 요리 목록이 비어 있습니다. 필터를 조절하세요!");
+        return;
+    }
+    const selectedItem = selectRandomMenu();
+    selectedMenu = selectedItem;
+    playChimeSound();
+    showResultModal(selectedItem);
+}
+
+function selectRandomMenu() {
+    const randomIndex = Math.floor(Math.random() * filteredMenuPool.length);
+    return filteredMenuPool[randomIndex];
+}
+
+// --- BROWSE TAB (ENCYCLOPEDIA) RENDER & SEARCH MECHANICS ---
+let browseSearchQuery = "";
+let browseSelectedCat = "전체";
+
+function renderBrowseList() {
+    const container = document.getElementById("browse-cards-container");
+    container.innerHTML = "";
+
+    // 1. Build Browse category filter badges
+    const filterContainer = document.getElementById("browse-cat-filters");
+    filterContainer.innerHTML = "";
+
+    const allCats = ["전체", ...Object.keys(baseMenuPool)];
+    allCats.forEach(cat => {
+        const isSelected = browseSelectedCat === cat;
+        const btn = document.createElement("button");
+        btn.innerHTML = cat;
+        btn.className = `px-3 py-1.5 text-xs rounded-full border transition-all shrink-0 ${
+            isSelected 
+                ? 'bg-amber-500 text-white border-amber-600 font-bold' 
+                : 'bg-orange-50 text-orange-900 border-orange-100'
+        }`;
+        btn.onclick = () => {
+            initAudio();
+            playRattleSound(450, 0.03);
+            browseSelectedCat = cat;
+            renderBrowseList();
+        };
+        filterContainer.appendChild(btn);
+    });
+
+    // 2. Perform Filtering
+    let matchedList = menuDatabase;
+    
+    if (browseSelectedCat !== "전체") {
+        matchedList = matchedList.filter(item => item.category === browseSelectedCat);
+    }
+
+    if (browseSearchQuery.trim() !== "") {
+        const q = browseSearchQuery.toLowerCase();
+        matchedList = matchedList.filter(item => 
+            item.name.toLowerCase().includes(q) || 
+            item.ingredients.some(ing => ing.toLowerCase().includes(q))
+        );
+    }
+
+    // Update Counter
+    document.getElementById("browse-counter").innerText = `검색 결과: 총 ${matchedList.length}개의 어메이징한 메뉴`;
+
+    // 3. Render Cards
+    if (matchedList.length === 0) {
+        container.innerHTML = `
+            <div class="text-center py-12 text-gray-400 text-xs">
+                <i class="fa-solid fa-face-frown text-3xl mb-2 text-gray-300 block"></i>
+                검색 조건에 맞는 요리가 없습니다. 다른 검색어를 적어보세요!
+            </div>
+        `;
+        return;
+    }
+
+    matchedList.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "bg-white border border-gray-100 rounded-2xl p-4 shadow-sm hover:border-orange-200 transition-all cursor-pointer flex items-center justify-between";
+        card.onclick = () => {
+            initAudio();
+            selectedMenu = item;
+            playChimeSound();
+            showResultModal(item);
+        };
+
+        let tagStr = item.tags.map(t => `#${t}`).join(" ");
+
+        card.innerHTML = `
+            <div class="flex items-center gap-3">
+                <div class="text-3xl bg-orange-50 w-12 h-12 rounded-xl flex items-center justify-center shrink-0">
+                    ${item.emoji}
+                </div>
+                <div>
+                    <h5 class="text-sm font-bold text-gray-800 leading-snug">${item.name}</h5>
+                    <p class="text-[10px] text-gray-400 mt-0.5">${item.category} • 대표재료: ${item.ingredients.join(', ')}</p>
+                    <p class="text-[10px] text-orange-500 font-medium mt-1">${tagStr}</p>
+                </div>
+            </div>
+            <div class="text-orange-400 text-xs shrink-0 pl-2">
+                레시피 <i class="fa-solid fa-angle-right"></i>
+            </div>
+        `;
+        container.appendChild(card);
+    });
+}
+
+function searchMenus(val) {
+    browseSearchQuery = val;
+    renderBrowseList();
+}
+
+// --- MODALS & REDIRECT CONTROL ---
+function showResultModal(item) {
+    document.getElementById("result-name").innerText = item.name;
+    document.getElementById("result-emoji").innerText = item.emoji;
+    document.getElementById("result-desc").innerText = item.desc;
+    
+    const tagContainer = document.getElementById("result-tags");
+    tagContainer.innerHTML = "";
+    item.tags.forEach(tag => {
+        const span = document.createElement("span");
+        span.className = "bg-white/20 text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-white/20";
+        span.innerHTML = `#${tag}`;
+        tagContainer.appendChild(span);
+    });
+
+    const modal = document.getElementById("result-modal");
+    modal.classList.remove("hidden");
+    setTimeout(() => {
+        modal.classList.add("opacity-100");
+        modal.querySelector("div").classList.remove("scale-95");
+    }, 50);
+}
+
+function closeModal() {
+    const modal = document.getElementById("result-modal");
+    modal.classList.remove("opacity-100");
+    modal.querySelector("div").classList.add("scale-95");
+    setTimeout(() => {
+        modal.classList.add("hidden");
+    }, 300);
+}
+
+function openNaverSearch() {
+    if (!selectedMenu) return;
+    const query = encodeURIComponent(`백종원 ${selectedMenu.name} 레시피 황금레시피`);
+    window.open(`https://search.naver.com/search.naver?query=${query}`, "_blank");
+}
+
+function openYoutubeSearch() {
+    if (!selectedMenu) return;
+    const query = encodeURIComponent(`${selectedMenu.name} 만드는 법 쉬운 레시피`);
+    window.open(`https://www.youtube.com/results?search_query=${query}`, "_blank");
+}
+
+function openDeliverySearch() {
+    if (!selectedMenu) return;
+    const foodName = selectedMenu.name;
+    
+    const tempInput = document.createElement("input");
+    tempInput.value = foodName;
+    document.body.appendChild(tempInput);
+    tempInput.select();
+    try {
+        document.execCommand("copy");
+        showCustomAlert(`'${foodName}'이 클립보드에 복사되었습니다!\n배달의민족, 요기요 등 배달 앱 검색창에 붙여넣어 바로 주문하세요.`);
+    } catch (err) {
+        showCustomAlert(`배달 추천 요리: '${foodName}'\n요리명을 기억한 후 배달 앱에서 주문해 보세요.`);
+    }
+    document.body.removeChild(tempInput);
+}
+
+// --- INSTAGRAM STORY RENDER ENGINE ---
+function generateStoryCard() {
+    if (!selectedMenu) return;
+    
+    const canvas = document.getElementById("story-canvas");
+    const ctx = canvas.getContext("2d");
+    
+    document.getElementById("story-card-name").innerText = selectedMenu.name;
+    document.getElementById("story-card-emoji").innerText = selectedMenu.emoji;
+    document.getElementById("story-card-desc").innerText = `"${selectedMenu.desc}"`;
+    
+    ctx.clearRect(0, 0, 1080, 1920);
+
+    let gradient = ctx.createLinearGradient(0, 0, 0, 1920);
+    gradient.addColorStop(0, '#f59e0b'); 
+    gradient.addColorStop(1, '#ea580c'); 
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 1080, 1920);
+    
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+    ctx.lineWidth = 15;
+    ctx.strokeRect(40, 40, 1000, 1840);
+    
+    ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+    ctx.font = "bold 32px 'Noto Sans KR', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("TODAY'S INSTANT MENU DICE", 540, 180);
+    
+    ctx.font = "normal 28px 'Noto Sans KR', sans-serif";
+    ctx.fillStyle = "#fef3c7";
+    ctx.fillText("#오늘뭐해먹지 #주사위의선택 #홈쿡맛집", 540, 230);
+    
+    ctx.beginPath();
+    ctx.arc(540, 960, 360, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.15)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(540, 960, 320, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+
+    ctx.font = "180px 'Segoe UI Emoji', 'Noto Sans KR', Arial";
+    ctx.fillText(selectedMenu.emoji, 540, 860);
+
+    ctx.fillStyle = "#1e293b"; 
+    ctx.font = "bold 82px 'Noto Sans KR', sans-serif";
+    ctx.fillText(selectedMenu.name, 540, 1030);
+
+    ctx.fillStyle = "#e11d48"; 
+    ctx.font = "bold 34px 'Noto Sans KR', sans-serif";
+    ctx.fillText(`[ ${selectedMenu.category} 부문 오늘의 행운식 ]`, 540, 1100);
+
+    ctx.beginPath();
+    ctx.moveTo(350, 1180);
+    ctx.lineTo(730, 1180);
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.08)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = "#64748b"; 
+    ctx.font = "500 28px 'Noto Sans KR', sans-serif";
+    wrapText(ctx, selectedMenu.desc, 540, 1240, 600, 42);
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+    ctx.font = "bold 36px 'Noto Sans KR', sans-serif";
+    ctx.fillText("매일 뭐 먹을지 고민될 때는? '뭐해먹지?' 주사위를 굴려봐!", 540, 1720);
+
+    document.getElementById("story-modal").classList.remove("hidden");
+}
+
+function wrapText(context, text, x, y, maxWidth, lineHeight) {
+    const words = text.split(" ");
+    let line = "";
+    for (let n = 0; n < words.length; n++) {
+        let testLine = line + words[n] + " ";
+        let metrics = context.measureText(testLine);
+        let testWidth = metrics.width;
+        if (testWidth > maxWidth && n > 0) {
+            context.fillText(line, x, y);
+            line = words[n] + " ";
+            y += lineHeight;
+        } else {
+            line = testLine;
+        }
+    }
+    context.fillText(line, x, y);
+}
+
+function downloadStoryCard() {
+    try {
+        const canvas = document.getElementById("story-canvas");
+        const link = document.createElement("a");
+        link.download = `what_to_eat_today_${selectedMenu ? selectedMenu.name : 'menu'}.png`;
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+        
+        const toast = document.getElementById("story-toast");
+        toast.innerText = "✓ 성공적으로 저장되었습니다! 갤러리에서 확인해보세요.";
+        toast.classList.add("text-green-400", "font-bold");
+        setTimeout(() => {
+            toast.innerText = "※ 다운로드 버튼을 눌러 모바일에 저장하세요!";
+            toast.className = "text-[10px] text-center text-gray-400 mt-1";
+        }, 4000);
+    } catch (e) {
+        showCustomAlert("이미지 저장 중 일시적 오류가 발생했습니다. 화면을 캡처해서 공유해 보세요!");
+    }
+}
+
+function closeStoryModal() {
+    document.getElementById("story-modal").classList.add("hidden");
+}
+
+function showCustomAlert(message) {
+    const alertBox = document.createElement("div");
+    alertBox.className = "fixed bottom-24 left-1/2 transform -translate-x-1/2 z-[100] w-11/12 max-w-sm bg-neutral-900/90 backdrop-blur text-white px-5 py-4 rounded-2xl shadow-2xl text-xs flex items-center gap-3 transition-all opacity-0 translate-y-2 border border-neutral-800";
+    alertBox.innerHTML = `
+        <div class="bg-orange-500 w-7 h-7 rounded-full flex items-center justify-center text-base shrink-0"><i class="fa-solid fa-bell"></i></div>
+        <div class="flex-1 font-medium leading-relaxed">${message.replace(/\n/g, '<br>')}</div>
+    `;
+    document.body.appendChild(alertBox);
+    
+    setTimeout(() => {
+        alertBox.classList.remove("opacity-0", "translate-y-2");
+    }, 50);
+
+    setTimeout(() => {
+        alertBox.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => {
+            if (document.body.contains(alertBox)) {
+                document.body.removeChild(alertBox);
+            }
+        }, 500);
+    }, 5000);
+}
+
+// --- WINDOW ONLOAD STARTUP SEQUENCE ---
+window.onload = function () {
+    initializeDatabase();
+    updateMenuPool();
+    renderFridgeControls();
+    // Pre-draw basic pips on load
+    updateDicePips("d1", 5);
+    updateDicePips("d2", 6);
+};
+</script>
+
+</body>
+</html>
